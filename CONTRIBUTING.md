@@ -113,6 +113,22 @@ Inside Claude Code, each skill is invoked as `sap-leanix:<skill-name>`.
 
 8. **Validate** — `claude plugin validate .` passes, and the plugin successfully installs and runs the skill in Claude Code.
 
+## Skills Synced from agentic-chat
+
+Some skills are generated from the [agentic-chat](https://github.com/leanix/agentic-chat) repository, which is their source of truth. **Do not edit generated files here** — changes are overwritten on the next sync. Generated files start with a `<!-- GENERATED from agentic-chat … -->` comment.
+
+| Skill | Source in agentic-chat | Generated files |
+|-------|------------------------|-----------------|
+| `calculations-toolkit` | `skills/calculations/` | `SKILL.md`, `references/code-generation.md`, `references/examples.md` |
+
+To change a synced skill:
+
+1. Edit the source in agentic-chat. For changes that apply only to this repo (tool prefixes, `AskUserQuestion` flows, no UI links, etc.), edit `skills/calculations/skill.plugins.patch.md` instead.
+2. In agentic-chat, run `npm run publish-calculations-skill -- --plugins-repo <path-to-leanix-ai-plugins>`.
+3. Review the diff here, run `claude plugin validate .`, and open a PR linked to the agentic-chat PR.
+
+Files without the generated header (e.g. `references/ANALYSIS-RULES.md`, `references/API-REFERENCE.md`) are maintained in this repo and are edited here as usual. Deleting a file that no longer exists in the source is done manually.
+
 ## Releases and Versioning
 
 This marketplace intentionally **does not pin a `version`** on plugin entries in [`marketplace.json`](.claude-plugin/marketplace.json). With no pinned version, Claude Code falls back to the git commit SHA, which means **every commit to `main` is treated as a new version** and reaches users on the next `/plugin marketplace update` (or auto-update). No manual bumping required.

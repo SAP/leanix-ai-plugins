@@ -1,3 +1,6 @@
+<!-- GENERATED from agentic-chat skills/calculations — do not edit here.
+     Edit the source (or skill.plugins.patch.md) in agentic-chat and run `npm run publish-calculations-skill`. -->
+
 # Calculation Code Generation Reference
 
 Rules for generating JavaScript calculation code. All calculations are synchronous,

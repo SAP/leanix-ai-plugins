@@ -33,11 +33,14 @@ allowed-tools:
   - mcp__leanix__search_users
 ---
 
+<!-- GENERATED from agentic-chat skills/calculations — do not edit here.
+     Edit the source (or skill.plugins.patch.md) in agentic-chat and run `npm run publish-calculations-skill`. -->
+
 # Calculations
 
 ## Greeting
 
-When this skill is invoked, display this welcome message:
+When this skill is invoked **without a clear request** (e.g. no message, or "hi", "help"), display this welcome message. If the user's message already expresses clear intent, skip the welcome message and branch directly using the table below:
 
 ---
 
@@ -60,7 +63,9 @@ that automatically populate from other fields and relations.
 | "delete", "remove" | [Delete](#delete) |
 | "what can", "capabilities", "help me" | [Explain & Review](#explain--review) |
 
-**Only ask if intent is genuinely ambiguous. Display this menu and wait for the user to respond:**
+**Only ask if intent is genuinely ambiguous.** Use `AskUserQuestion`:
+
+**IMPORTANT: `AskUserQuestion` supports 2–4 options only.** When there are more than 4 choices, list all options as a numbered list in plain text and ask the user to type their selection instead.
 
 **What do you need help with?**
 
@@ -71,7 +76,19 @@ that automatically populate from other fields and relations.
 | **Understand capabilities** | Learn what calculations can do |
 | **Manage workspace calculations** | Query, analyze, fix, or reorganize existing calculations |
 
-Branch to the appropriate workflow based on response.
+Branch to the appropriate workflow based on response: Create new calculation → [Create](#create); Debug failing calculation → [Error Resolution](#error-resolution); Understand capabilities and Manage workspace calculations → [Explain & Review](#explain--review), then [Update](#update), [Activate / Deactivate](#activate--deactivate) or [Delete](#delete) as the user requests.
+
+---
+
+## CRITICAL: API Access
+
+**All LeanIX API calls use MCP tools.** No shell commands, no token exchange, no curl.
+
+- **Authentication** is handled internally by the MCP server
+- **No bearer tokens** need to be managed in the skill workflow
+- **No `.mcp.json` parsing** is required — MCP handles credentials automatically
+
+Before any LeanIX tool call: if only `mcp__leanix__authenticate` and `mcp__leanix__complete_authentication` are available, tell the user to run `/mcp` and authenticate the `leanix` server (browser opens automatically). Do NOT call `authenticate` yourself or suggest `claude mcp add` — the former returns a URL without triggering the browser flow (copy-paste UX), the latter would shadow the plugin's bundled server. If `/mcp` doesn't surface tools after auth, treat it as a plugin bug.
 
 ---
 
@@ -80,11 +97,6 @@ explain, and troubleshoot. Uses the `LEANIX_CALCULATIONS` toolset and `mcp__lean
 finding representative fact sheets during test runs.
 
 ## When to Use
-
-> ## API Access
->
-> > Before any LeanIX tool call: if only `mcp__leanix__authenticate` and `mcp__leanix__complete_authentication` are available, tell the user to run `/mcp` and authenticate the `leanix` server (browser opens automatically). Do NOT call `authenticate` yourself or suggest `claude mcp add` — the former returns a URL without triggering the browser flow (copy-paste UX), the latter would shadow the plugin's bundled server. If `/mcp` doesn't surface tools after auth, treat it as a plugin bug.
-
 
 - User wants to create a new Calculation ("Create a calculation that sets the risk field based on criticality")
 - User wants to list or view existing Calculations ("Show me all calculations", "What calculations do we have?")
@@ -124,8 +136,16 @@ alternatives.
 **No narration.** Never say "Let me fetch…", "I'll check…", "Now I'll run…". One brief status
 line is allowed when a multi-step sequence starts, then silence until results are ready.
 
+**Review content goes at the end of a turn.** Text between tool calls tends not to be written
+or seen; the message that ends a turn (and waits for the user) always reaches the user.
+Everything the user must review — code, diffs, test results, summaries — belongs in a
+turn-ending message. The Create workflow (Steps 6, 7, and 8) and the Update workflow (Step 4)
+define exactly where those turn ends are; do not replace those plain-text questions with
+`AskUserQuestion`, or the review content will not be shown.
+
 **Confirmation before every write.** Any state change (create, update, enable, disable, delete)
-requires explicit user confirmation. Ask using `AskUserQuestion` before calling the write tool.
+requires explicit user confirmation. Ask using `AskUserQuestion` before calling the write tool
+— except for Update, which confirms in plain text (see Update, Step 4).
 Creation always uses `status='inactive'` — activation is a separate step that also requires
 confirmation.
 
@@ -133,7 +153,8 @@ confirmation.
 
 1. Present a summary of what will happen (see section-specific templates).
 2. Ask using `AskUserQuestion` with options **Confirm** / **Cancel** (and **Edit** where
-   applicable). Do not proceed until the user confirms.
+   applicable) — for Update, ask in plain text instead (see Update, Step 4). Do not proceed
+   until the user confirms.
 3. On confirmation, call the target tool.
 
 **Verify before every confirmation.** For update, delete, enable, and disable: always call
@@ -178,6 +199,16 @@ unless a section provides an exact response template:
 
 Do NOT apply this formatting when a turn ends with no required user action (e.g. a read-only
 result or a plain confirmation).
+
+**Discrete choices use `AskUserQuestion`.** When a question has 2–4 distinct answers (e.g. pick
+one of up to 3 candidate fields, or a yes/no follow-up such as checking the execution logs), ask
+with `AskUserQuestion` instead of a bold paragraph. This applies even where a section says
+"apply call-to-action formatting" or "ask in free-form text". If a section prescribes exact
+wording, use that wording as the `AskUserQuestion` question text. Use call-to-action formatting
+only for open-ended questions, or for a numbered list when there are more than 4 options.
+**Exceptions:** the Create owner question (Step 6/7), the Update confirmation (Update, Step 4),
+and the execution-log follow-ups after Create and Update are asked in plain text, because they
+end the turns that carry the review content.
 
 **Code generation.** When a Calculation's JavaScript needs to be created or modified, load
 `code-generation.md` via `Read references/code-generation.md` and generate code using the rules
@@ -228,10 +259,27 @@ Restate what the user wants in one sentence before proceeding. Identify which of
 3. **Target field** — which specific field the calculation should write to
 4. **Formula / logic** — what the calculation should compute
 
-If any required parameters are missing, ask for **all missing ones in a single message** — do
-not guess, infer, or fill in defaults. **Do not proceed to Step 2** until all parameters are
-explicitly provided by the user. Do not ask for missing parameters one at a time across
-multiple turns. Apply **call-to-action formatting** to the clarifying question.
+If all parameters are present, continue to Step 2.
+
+If any are missing, do NOT guess, infer, or fill in defaults. Instead:
+
+1. **Ground first.** If the fact sheet type is known, run the read-only lookups from
+   [Step 2](#step-2--ground-in-meta-model) (Meta Model and existing calculations) before asking,
+   so the questions can offer real options from the workspace.
+2. **Ask with `AskUserQuestion`** — one question per missing parameter, all in a single
+   `AskUserQuestion` call. Use concrete options from the workspace:
+   - **Fact sheet type:** fact sheet types from the workspace
+   - **Target:** "On the fact sheet itself" / "On a relation"; for a relation, the relations from
+     the Meta Model
+   - **Target field:** candidate fields of a type that fits the logic (e.g. Integer/Double for a
+     count), excluding `lx`-prefixed fields and fields already targeted by another calculation —
+     mention which fields are taken and by which calculation
+   - **Formula / logic:** a short description of the likely options, if they can be derived
+
+**IMPORTANT: `AskUserQuestion` supports 2–4 options only.** When there are more than 4 choices, list all options as a numbered list in plain text and ask the user to type their selection instead.
+
+If no suitable target field exists, follow the "target field does not exist" rule in Step 2.
+
 
 ### Step 2 — Ground in Meta Model
 
@@ -301,13 +349,17 @@ confirmation, ask ONE focused clarifying question and proceed after it is resolv
 
 Load `code-generation.md` (`Read references/code-generation.md`) and `examples.md` (`Read references/examples.md`) before generating
 code — they contain the output shape rules, anti-patterns, field access patterns, return value
-rules, safety rules, and 20 ready-to-use examples. Show the result in a fenced code block
-for review. The user can refine in natural language — each revision replaces the pending
-proposal entirely; no partial Calculations are ever created.
+rules, safety rules, and 20 ready-to-use examples.
+
+**The code is always shown to the user** — in the message that ends the turn after the test
+runs, directly above the test result table (see Step 6). The user can refine in natural
+language — each revision replaces the pending proposal entirely, is tested again, and is shown
+again with its new results; no partial Calculations are ever created.
 
 > **HARD RULE:** Every calculation must be wrapped in `export function main() { ... }`. The API
 > rejects any code that does not match `export\s+function\s+main\s*\(` — this includes
 > `function main()` without `export`, async variants, and bare-body code. No exceptions.
+
 
 ### Step 6 — Test run
 
@@ -339,33 +391,41 @@ failure flow above instead. Do not narrate a separate confirmation question.
 
 ### Step 7 — Create (inactive)
 
-Before calling create, resolve the owner: ask the user for their email, then call
-`mcp__leanix__search_users(email="...")` and use the `userId` field (not `id`) as `owner_id`.
-Store `displayName` and `email` from the result.
-Only skip this if the user explicitly provides a different owner — in that case call
-`mcp__leanix__search_users` by that owner's name or email instead.
+**The review turn.** After the test runs, end the turn with a single message containing, in
+this order:
+
+1. the code in a fenced `javascript` block
+2. the test result table from Step 6 (and the note after it)
+3. the owner question in plain text, using call-to-action formatting:
+   **"Which email address should be the calculation owner? The owner is notified when it fails."**
+
+Do not ask the owner question with `AskUserQuestion` — this message is how the user sees the
+code and the test results.
+
+When the user answers, call `mcp__leanix__search_users(email="...")` and use the `userId` field
+(not `id`) as `owner_id`. Store `displayName` and `email` from the result. If the user names a
+different owner, call `mcp__leanix__search_users` by that owner's name or email instead.
 The owner must be a real human user — validate that `displayName` is not blank or "null null".
 This is required; omitting `owner_id` leaves the calculation without accountability.
 
-Present a confirmation summary to the user, then ask using `AskUserQuestion`:
+**Put the confirmation summary into the `AskUserQuestion` question text** — the widget shows
+only the question, so a summary written next to it may not be visible. Use this shape:
+
+> Create "{name}"? It's a {fact-sheet | relation} calculation on {factSheetType} that writes to
+> {targetFieldLabel} (`{targetFieldKey}`). {One sentence on what it computes.} Owner:
+> {displayName} ({email}). It will be created as inactive.
+
+If the code changed after the review turn, show it again in a turn-ending message before asking.
+
+Then ask using `AskUserQuestion`:
 
 **"Create this calculation?"**
 
 | Option | Description |
 |--------|-------------|
 | **Create** | Proceed with creation |
-| **Edit** | Go back and modify |
+| **Edit code** | Go back and modify the code |
 | **Cancel** | Abort |
-
-Summary template — do NOT include the full code text inline; show it in a fenced code block
-separately before the summary:
-
-> **Calculation Name:** {name}
-> **Description:** {description}
-> **Owner:** {displayName} ({email})
-> **Write To:** Fact Sheet Field _or_ Relation Field (whichever applies)
-> **Target Fact Sheet Type:** {factSheetType}
-> **Target Field:** {targetFieldLabel} (`{targetFieldKey}`)
 
 On confirmation, call `mcp__leanix__create_calculation` with all arguments including `owner_id`
 and `status='inactive'`.
@@ -395,12 +455,36 @@ move to the next. If the user declines one, confirm it remains inactive and cont
 next.
 
 On confirmation, call `mcp__leanix__enable_calculation` with the calculation `id`.
-On success, Present the result:
 
-> **{name}** activated.
+**Final summary.** After the user's choice (activated or kept inactive), call
+`mcp__leanix__get_calculation` and present a summary in this shape:
 
-Then ask in free-form text whether the user would like to check the execution logs to confirm
-it's running cleanly — apply **call-to-action formatting** to this question.
+> **{name}** is now {active | inactive}.
+>
+> - **ID:** {id} (always in full)
+> - **Writes to:** {targetFieldLabel} (`{targetFieldKey}`, {field type}) on every {factSheetType}
+> - **Re-runs when:** the trigger `fields` in plain language (e.g. "an IT Component is linked to
+>   or unlinked from an Application"). If inactive: "Triggers are determined when the calculation
+>   is activated."
+> - **Owner:** {displayName} ({ownerId})
+> - **Errors so far:** {errorCount} runtime errors, {configurationErrorCount} configuration errors
+>
+> ```javascript
+> {code}
+> ```
+>
+> **What's tested and what isn't:**
+> - **Tested:** the test runs from Step 6 (fact sheets and results)
+> - **Not yet checked:** whether values have been written in the workspace (execution logs)
+>
+> **Things to consider:** only if applicable — e.g. a target field name that doesn't describe the
+> value, or another calculation computing the same thing (name and ID).
+
+This summary is the message that **ends the turn**. If the calculation was activated, end it
+with the execution-log question in plain text, using call-to-action formatting — do not use
+`AskUserQuestion` here, or the summary will not be shown:
+
+**"Would you like me to check the execution logs to confirm it's running cleanly?"**
 
 **If the test run in Step 6 failed, do NOT proceed here** — surface the error and wait for
 the user to decide how to fix it before offering activation.
@@ -467,38 +551,43 @@ Resolve the owner display name:
 - If the owner is being changed, use `displayName` and `email` from `mcp__leanix__search_users`.
 - Otherwise show the `owner_id` from `mcp__leanix__get_calculation` as-is.
 
-Present a confirmation summary, then ask using `AskUserQuestion`:
+**The review turn.** End the turn with a single message containing, in this order:
 
-**"Apply these changes to {name}?"**
+1. **Code change** (code changes only) — a fenced `diff` block of the stored code vs. the
+   proposed code, with unchanged lines as context and `-` / `+` for removed / added lines.
+2. **Description change** (if it changes) — old → new, quoted.
+3. **Other changes** — one line per changed field (name, owner, target field), old → new.
+4. **Test results** (code changes only) — the result table from Step 3 and the note after it.
+5. The confirmation question in plain text, using call-to-action formatting:
+   **"Apply these changes to {name}? Reply Apply, Cancel, or tell me what to adjust."**
 
-| Option | Description |
-|--------|-------------|
-| **Apply** | Save the changes |
-| **Cancel** | Discard |
+Do not ask this with `AskUserQuestion` — this message is how the user sees the diff and the
+test results before confirming. If the proposed code changes again before the user confirms,
+show the new diff and re-run the tests in a new review turn.
 
-Summary template:
+On **Apply**, call `mcp__leanix__update_calculation` with the calculation `id` and all changed
+fields, then call `mcp__leanix__get_calculation` and end the turn with this final summary:
 
-> **Calculation Name:** {name}
-> **Description:** {description}
-> **Owner:** {resolved — see owner resolution above}
-> **Write To:** Fact Sheet Field _or_ Relation Field (whichever applies)
-> **Target Fact Sheet Type:** {factSheetType}
-> **Target Field:** {targetFieldLabel} (`{targetFieldKey}`)
-> **What's changing:** {one sentence listing only the field names being updated}
+> I updated **{name}** ({id}). {One sentence on what it now does differently.}
+>
+> **Code change:** applied as reviewed above. (Show the diff again only if the saved code
+> differs from the reviewed diff.)
+>
+> **Checks:**
+> - **Before saving:** the test runs from Step 3 (fact sheets and results), or "none —
+>   metadata-only change"
+> - **After saving:** status, {errorCount} runtime and {configurationErrorCount} configuration
+>   errors; if active, the trigger `fields` in plain language
+>
+> **Not yet confirmed:** whether stored values were recalculated after the change (visible in
+> the execution logs as `calculation-update` runs). Do not claim values were recomputed unless
+> the logs show it.
 
-Show the proposed code in a fenced code block before the summary (for code changes).
-
-On confirmation, call `mcp__leanix__update_calculation` with the calculation `id` and all
-changed fields. Present the result:
-
-> **{name}** updated.
-
-For metadata-only changes: if the calculation is `active`, end with exactly this — do NOT
-paraphrase:
+If the calculation is `active`, end with exactly this, in plain text — do NOT paraphrase:
 
 > **Would you like me to check the execution logs to confirm it's still running cleanly?**
 
-If it is `inactive`, no follow-up is needed.
+If it is `inactive`, no follow-up is needed (for code changes, Step 5 offers activation).
 
 
 ### Step 5 — Activate (code changes only, if inactive)
@@ -566,12 +655,21 @@ deletion in plain language.
 
 ### List calculations
 
-Call `mcp__leanix__list_calculations` with `page_size: 100`. If `hasNextPage` is `true`, keep
-fetching with the returned `nextCursor` until `hasNextPage` is `false`. Collect all pages
+Call `mcp__leanix__list_calculations` and apply the pagination rules (see [Pagination](#pagination))
 before presenting anything. Resolve each target field's label and key from the workspace Meta
 Model, calling `mcp__leanix__get_workspace_context` for the relevant fact sheet types if that context is not
-already available. Present the results as a table with name, target field in **Label (`key`)** format, and status. Apply any filters the user
-requested (e.g. status, target fact sheet type).
+already available. Present the results as a table with exactly these columns:
+
+| # | ID | Name | Fact Sheet Type | Target Field | Status |
+|---|----|------|-----------------|--------------|--------|
+
+- **#** — row number, starting at 1
+- **ID** — the calculation `id`, always in full (never shortened or truncated)
+- **Fact Sheet Type** — `affectedFactSheetType`
+- **Target Field** — **Label (`key`)** format
+
+Apply any filters the user requested (e.g. status, target fact sheet type).
+
 
 ### What a calculation does
 
@@ -628,10 +726,13 @@ Do not dump raw JSON log entries. When surfacing statuses or triggers to the use
 
 ### Calculation history
 
-If the calculation `id` is not already known, call `mcp__leanix__list_calculations` and continue
-through its pages until the name is matched or all pages are exhausted. Use the matched `id`
-to call `mcp__leanix__get_calculation_history`, and apply the pagination rules (see
-[Pagination](#pagination)) before presenting the table.
+If the calculation `id` is not already known, call `mcp__leanix__list_calculations` — do not ask
+the user anything first. This call is for ID resolution only — do NOT present its results to
+the user. Continue through pages until the calculation name is matched or all pages are
+exhausted. If no match is found, inform the user and stop; if no specific calculation was
+identified, ask which calculation they mean. Only with a resolved `id`, call
+`mcp__leanix__get_calculation_history` and apply the pagination rules (see [Pagination](#pagination))
+before presenting the table.
 Present the calculation's name before the table:
 **{name}**
 
@@ -780,27 +881,27 @@ Load these files via `Read references/` at the points indicated.
 ## Pagination
 
 `mcp__leanix__list_calculations`, `mcp__leanix__list_execution_logs`, and `mcp__leanix__get_calculation_history`
-all support cursor-based pagination. Always pass `page_size: 100` on every call to minimise
-the number of pages. The response includes `hasNextPage: bool` and `nextCursor: string` —
-when `hasNextPage` is `true`, call the same tool again with all arguments from the preceding
-call plus `cursor: <nextCursor>` to fetch the next page.
-
-**Cursor semantics:** `nextCursor` is an opaque pointer to fetch the *next* page — it does not
-represent an item to skip. Every item in the current response is part of the result set and
-must be included. Never drop the last item of a page on the assumption that it is the cursor anchor.
+all return cursor-based pages (default 50 entries). When the response includes a non-empty
+`nextCursor`, call the same tool again with all arguments from the preceding call plus
+`cursor: <nextCursor>`, and merge the results whenever the rules below require another page.
 
 **Follow the user's intent:**
 
-- **Explicit count** ("last 10 logs", "show me 5 calculations") — fetch only as many pages as
-  needed to satisfy that count. Stop as soon as you have enough.
-- **Bounded scope without a count** ("show logs from last month") — paginate to completion
-  before presenting results.
-- **Named lookup** ("activate the Risk Score calculation") — continue page by page until a
-  match is found or all pages are exhausted.
-- **Full analysis, counts, or summaries** ("how many", "analyze", "show me all") — paginate to
-  completion before drawing conclusions.
-- **Ambiguous** (scope unclear and first page has `nextCursor`) — present the first page, then
-  ask whether the user wants to continue fetching.
+- **Explicit count** ("last 10 logs", "show me 5 calculations") — fetch only as many
+  pages as needed to satisfy that count. Stop as soon as you have enough, then present or
+  summarize only the requested number of results.
+- **Bounded scope without a count** ("show logs from last month") — apply the requested filters
+  and paginate to completion before presenting or summarizing the matching results.
+- **Named lookup** ("activate the Risk Score calculation", "delete the Risk Level calculation") — continue
+  until a matching calculation is found or all pages are exhausted.
+- **Full analysis, counts, or summaries** ("how many", "analyze", "check if there is anything
+  to look into", "show me all") — paginate to completion before drawing conclusions.
+- **Ambiguous** (scope is unclear and the first page returns a full page of results with
+  `nextCursor` set) — inform the user that there are more results beyond the first page and ask
+  whether they want all of them or just the ones shown.
+
+Lookups used only to resolve an `id` or check for conflicts are an intermediate data set for the
+next step, not a result set for the user. Keep them internal and continue the workflow.
 
 ## Tool Reference
 
@@ -808,7 +909,7 @@ must be included. Never drop the last item of a page on the assumption that it i
 |---|---|
 | `mcp__leanix__get_workspace_context` | Discover fact sheet types, fields, relations, and enum values from the workspace meta model — pass `include_meta_model=true`, `include_all_fields=true`, and `fact_sheet_types` to scope the result; `include_all_fields=true` ensures plain `INTEGER`/`STRING` fields without enum values are not silently dropped. . |
 | `mcp__leanix__search_users` | Resolve a user by name or email to get `userId` for `owner_id` — only needed when the user wants a different owner |
-| `mcp__leanix__list_calculations` | List all or filtered calculations in the workspace — always pass `page_size: 100` |
+| `mcp__leanix__list_calculations` | List all or filtered calculations in the workspace |
 | `mcp__leanix__get_calculation` | Load full config (code, target field, status, history) for one calculation |
 | `mcp__leanix__create_calculation` | Create — always with `status='inactive'` and a resolved `owner_id` |
 | `mcp__leanix__update_calculation` | Apply a code or config fix — requires prior `AskUserQuestion` |
@@ -816,11 +917,15 @@ must be included. Never drop the last item of a page on the assumption that it i
 | `mcp__leanix__enable_calculation` | Activate — requires prior `AskUserQuestion` and a successful test |
 | `mcp__leanix__disable_calculation` | Deactivate — requires prior `AskUserQuestion` |
 | `mcp__leanix__test_run_calculation` | Test on a specific fact sheet before activation or after a fix |
-| `mcp__leanix__list_execution_logs` | Query execution history; filter by status, date, fact sheet — always pass `page_size: 100` |
+| `mcp__leanix__list_execution_logs` | Query execution history; filter by status, date, fact sheet |
 | `mcp__leanix__get_execution_log` | Load a single execution log entry for detailed error inspection |
-| `mcp__leanix__get_calculation_history` | Review prior versions of a calculation's code/config — always pass `page_size: 100` |
+| `mcp__leanix__get_calculation_history` | Review prior versions of a calculation's code/config |
 | `mcp__leanix__filter_inventory` | Find representative fact sheets of the target type for test runs |
 
 Always confirm `mcp__leanix__create_calculation`, `mcp__leanix__update_calculation`,
 `mcp__leanix__delete_calculation`, `mcp__leanix__enable_calculation`, and `mcp__leanix__disable_calculation`
 with `AskUserQuestion` before calling them.
+
+**Empty `fields` on inactive calculations is expected.** The service computes a calculation's
+trigger fields (`fields`) only when it is activated, so an inactive calculation always returns
+`fields: []`. Never treat this as an error, and never propose a code change to "fix" it.

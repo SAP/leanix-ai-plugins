@@ -1,3 +1,6 @@
+<!-- GENERATED from agentic-chat skills/calculations — do not edit here.
+     Edit the source (or skill.plugins.patch.md) in agentic-chat and run `npm run publish-calculations-skill`. -->
+
 # Calculation Examples
 
 Finished calculation scripts for all common patterns.
