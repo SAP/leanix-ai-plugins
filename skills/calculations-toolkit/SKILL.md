@@ -120,18 +120,9 @@ independently.
 **Never count or present results from a truncated tool output preview.** If the tool result
 was saved to a file, read the full file before stating any count or rendering a table.
 
-**Permission errors.** If any `mcp__leanix__*` call returns a permission or authorization
-error, stop immediately with exactly this message and nothing else:
-
-> "You don't have permission to manage calculations in this workspace. Please contact your
-> workspace administrator."
-
-If the tool is unavailable or returns any other error, stop immediately:
-
-> "I'm unable to verify access to calculations right now. Please try again in a moment."
-
-Do not explain the technical cause. Do not suggest navigating to Administration. Do not offer
-alternatives.
+**Permission errors in any workflow.** If any `mcp__leanix__*` call returns a permission or
+authorization error, or the calculations tools are unavailable — not only during the Create
+Step 0 check — stop and respond exactly as described in [Create, Step 0](#step-0--permission-check).
 
 **No narration.** Never say "Let me fetch…", "I'll check…", "Now I'll run…". One brief status
 line is allowed when a multi-step sequence starts, then silence until results are ready.
@@ -250,6 +241,23 @@ If yes, do NOT create a Calculation. Respond:
 
 **Goal:** Propose, generate, test, and create a new Calculation as `inactive`, then offer to activate.
 
+### Step 0 — Permission check
+
+**First call:** call `mcp__leanix__list_calculations` with `page_size: 1` immediately — before loading any references, asking the user anything, or taking any other action. This is an access check only; its result is never shown to the user.
+
+- If it returns a permission or authorization error, stop immediately with exactly this message
+  and nothing else:
+
+  > "You don't have permission to manage calculations in this workspace. Please contact your
+  > workspace administrator."
+
+- If the tool is unavailable, interrupted, or returns any other error, stop immediately:
+
+  > "I'm unable to verify access to calculations right now. Please try again in a moment."
+
+Do not explain the technical cause. Do not suggest navigating to Administration. Do not offer
+alternatives. Do not proceed with any further steps.
+
 ### Step 1 — Clarify intent
 
 Restate what the user wants in one sentence before proceeding. Identify which of the required parameters are present and which are missing:
@@ -283,8 +291,9 @@ If no suitable target field exists, follow the "target field does not exist" rul
 
 ### Step 2 — Ground in Meta Model
 
-For the conflict check, fetch all calculations by paginating `mcp__leanix__list_calculations` to
-completion (see [Pagination](#pagination)). Then discover the workspace
+For the conflict check, fetch all calculations with a new `mcp__leanix__list_calculations` call at the
+default page size and paginate to completion (see [Pagination](#pagination)) — do not reuse the
+Step 0 access check or its cursor for conflict detection. Then discover the workspace
 data model using `mcp__leanix__get_workspace_context` — do NOT assume standard field names, relation
 names, or enum values exist:
 
