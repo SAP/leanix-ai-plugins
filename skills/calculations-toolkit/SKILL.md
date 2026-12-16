@@ -205,7 +205,6 @@ end the turns that carry the review content.
 `code-generation.md` via `Read references/code-generation.md` and generate code using the rules
 it contains.
 
-
 ## Capability Redirect
 
 Before starting any creation flow, check whether the request is Automation-shaped:
@@ -288,7 +287,6 @@ If any are missing, do NOT guess, infer, or fill in defaults. Instead:
 
 If no suitable target field exists, follow the "target field does not exist" rule in Step 2.
 
-
 ### Step 2 — Ground in Meta Model
 
 For the conflict check, fetch all calculations with a new `mcp__leanix__list_calculations` call at the
@@ -369,7 +367,6 @@ again with its new results; no partial Calculations are ever created.
 > rejects any code that does not match `export\s+function\s+main\s*\(` — this includes
 > `function main()` without `export`, async variants, and bare-body code. No exceptions.
 
-
 ### Step 6 — Test run
 
 Find representative fact sheets using `mcp__leanix__filter_inventory` (search for 3 fact sheets of the
@@ -447,7 +444,6 @@ as a separate bullet:
 
 The `id` comes from the create response.
 
-
 ### Step 8 — Activate (follow-up)
 
 For each created calculation, ask using `AskUserQuestion`:
@@ -497,7 +493,6 @@ with the execution-log question in plain text, using call-to-action formatting �
 
 **If the test run in Step 6 failed, do NOT proceed here** — surface the error and wait for
 the user to decide how to fix it before offering activation.
-
 
 ## Update
 
@@ -598,7 +593,6 @@ If the calculation is `active`, end with exactly this, in plain text — do NOT 
 
 If it is `inactive`, no follow-up is needed (for code changes, Step 5 offers activation).
 
-
 ### Step 5 — Activate (code changes only, if inactive)
 
 Skip this step for metadata-only changes.
@@ -608,7 +602,6 @@ After a successful test run and update: if the calculation status is `inactive`,
 — do NOT ask "would you like to activate?" in free-form text.
 
 Do not offer activation if the calculation is already active.
-
 
 ## Activate / Deactivate
 
@@ -641,7 +634,6 @@ with the calculation `id`. After the tool returns, Present the result:
 After activation, ask in free-form text whether the user would like to check the execution
 logs to confirm it's running cleanly — apply **call-to-action formatting** to this question.
 
-
 ## Delete
 
 If the calculation `id` is not already known, call `mcp__leanix__list_calculations` and match
@@ -658,7 +650,6 @@ Options: **Delete** / **Cancel**.
 
 On confirmation, call `mcp__leanix__delete_calculation` with the calculation `id`. Confirm
 deletion in plain language.
-
 
 ## Explain & Review
 
@@ -679,7 +670,6 @@ already available. Present the results as a table with exactly these columns:
 
 Apply any filters the user requested (e.g. status, target fact sheet type).
 
-
 ### What a calculation does
 
 1. Call `mcp__leanix__get_calculation` to load the full configuration (code, target field, status).
@@ -691,7 +681,6 @@ Apply any filters the user requested (e.g. status, target fact sheet type).
 3. Present the calculation's name:
    **{name}**
 4. Do NOT require the user to read JavaScript to understand what the calculation does.
-
 
 ### Why a calculation is failing
 
@@ -805,7 +794,6 @@ this calculation.
    the result table as your own response text (see [Step 6 — Test run](#step-6--test-run)).
 7. Offer to reactivate only after a successful test. Follow [Activate / Deactivate](#activate--deactivate).
 
-
 ### Runtime Error
 
 **Signal:** Calculation status is `Active`; individual fact sheets have `Failed` execution
@@ -831,7 +819,6 @@ values).
 7. After the fix: run `mcp__leanix__test_run_calculation` on the fact sheets that previously
    failed and emit the result table (see [Step 6 — Test run](#step-6--test-run)).
 8. Report pass/fail for each retested fact sheet.
-
 
 ### Platform Error
 
