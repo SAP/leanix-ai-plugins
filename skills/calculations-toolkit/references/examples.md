@@ -8,7 +8,7 @@ Finished calculation scripts for all common patterns.
 **JavaScript Version:** ECMAScript 2024 (ES15)  
 **Rules:** Synchronous only. No async/await, no fetch(), no imports. Return a single value matching the target field type.
 
-> **These examples use illustrative field and relation names.** Before using any example, discover your workspace's actual names via `mcp__leanix__list_graphql_types` + `mcp__leanix__get_graphql_type_definitions`.
+> **These examples use illustrative field and relation names.** Before using any example, discover your workspace's actual names via `mcp__leanix__get_workspace_context` with `include_meta_model=true`, `include_all_fields=true`, and `fact_sheet_types` set to the relevant fact sheet type.
 
 ---
 
