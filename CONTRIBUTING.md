@@ -127,7 +127,7 @@ To change a synced skill:
 2. In agentic-chat, run `npm run publish-calculations-skill -- --plugins-repo <path-to-leanix-ai-plugins>`.
 3. Review the diff here, run `claude plugin validate .`, and open a PR linked to the agentic-chat PR.
 
-Files without the generated header (e.g. `references/ANALYSIS-RULES.md`, `references/API-REFERENCE.md`) are maintained in this repo and are edited here as usual. Deleting a file that no longer exists in the source is done manually.
+Files without the generated header are maintained in this repo and are edited here as usual. Deleting a file that no longer exists in the source is done manually.
 
 ## Releases and Versioning
 
