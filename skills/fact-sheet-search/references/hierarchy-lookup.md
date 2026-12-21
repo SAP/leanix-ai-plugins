@@ -89,7 +89,20 @@ const query = `query($after:String){
   }){
     totalCount
     pageInfo{hasNextPage endCursor}
-    edges{node{id displayName type ... on Organization{relToParent{edges{node{factSheet{id displayName type}}}}}}}
+    edges{
+      node{
+        id displayName type
+        ... on Organization{
+          relToParent{
+            edges{
+              node{
+                factSheet{id displayName type}
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }`;
 const { items, complete } = await paginate(query, {});
@@ -107,6 +120,8 @@ return { leafPhrase, qualifierAliases, complete, results: [...parents.values()] 
 ```
 
 ## Organizational/domain exclusion
+
+Resolve the named root by matching the user's term and its expansions or abbreviations (`IT` ↔ `Information Technology`) against every path segment, case-insensitive and whole-token. If no root matches, list the candidate roots of the requested type instead of declining or treating every row as outside the domain.
 
 For "apps/capabilities outside or not under DOMAIN", resolve the named hierarchy root, build its subtree from path prefix or parent traversal, subtract that subtree from the target hierarchy type, then traverse relations to the requested answer type. Do not use text search for the negation.
 

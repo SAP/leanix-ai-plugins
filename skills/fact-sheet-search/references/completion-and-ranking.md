@@ -9,7 +9,7 @@ Confirm the answer type and field from workspace context/filterOptions. Common/b
 ## Completion and numeric fields
 
 - Completion shape is usually `completion { percentage }` where percentage is `0..100`.
-- For lowest/highest N, paginate the answer type, read the score field, sort in JavaScript, and return N rows.
+- For lowest/highest N, paginate the answer type, read the score field, sort in JavaScript with a deterministic tiebreaker (`displayName`), and return N rows. If rows beyond N share the N-th score, state how many tie at the cutoff.
 - For thresholds such as below 40% or named metric > 100k, paginate, read the numeric/scalar field, and compare in JavaScript. Do not try unsupported server-side range or `GT` facet syntax unless context/filterOptions confirms it.
 - For entity-level numeric wording, first discover fields/facets on the answer type whose key/label matches the user's metric. Prefer direct fields on the answer type. Use relation-edge numeric fields only when the user asks about that relation or when the workspace clearly models the requested metric only on that edge. Match the metric label/key exactly enough to avoid adjacent proxies: a request for total cost of ownership/TCO should use fields labeled total cost of ownership/TCO, not merely total annual cost, run cost, provider cost, or any numeric cost field.
 - If only adjacent proxy fields exist for the requested metric, return a compact caveat with proxy field names and sample candidates rather than a final `results` list that pretends the proxy is the requested metric.

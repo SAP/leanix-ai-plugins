@@ -2,6 +2,10 @@
 
 Load when the query names a specific multi-token product, a bare brand across types, asks what is dependent on / runs on a vendor or technology, or requires resolving a name to UUIDs before relation traversal.
 
+**Name only vs. relation question:** a bare product, technology, vendor, or brand name with no relation wording ("use", "run on", "depend on", "linked to", "provided by") is a lookup: return every fact sheet whose name contains that name as a whole phrase across the name-bearing types (not only the exact-name match), and do not add relation-linked fact sheets. Traverse relations only when the user asks what uses, runs on, depends on, or is provided by the named thing.
+
+**Context:** relation facet keys and their direction come from the step 0 `mcp__leanix__get_workspace_context` call (meta model); if it isn't loaded yet, request it in the same turn as this reference. Never write a relation facet key from naming conventions.
+
 **Execution:** use `mcp__leanix__execute_code` for multi-step resolve/traverse/dedupe. Use direct `mcp__leanix__filter_inventory` only when the final exact lookup fits in one call.
 
 Confirm candidate types and traversal relation keys through workspace context. Product and vendor models differ by workspace. Resolve names with small `mcp__leanix__filter_inventory` queries, then traverse relations with normal GraphQL.
@@ -26,7 +30,7 @@ For Provider questions, resolve identity before traversal:
 
 ## Vendor or technology dependency
 
-A bare vendor/technology name match on Applications can miss relation-linked apps. For bare vendor/provider questions, resolve Provider/ITComponent UUIDs, find ITComponents linked to Providers, then find Applications linked to those ITComponents. For a specific multi-token product, first prefer exact full-phrase Application and ITComponent/product matches; use broad Provider expansion only if the user asks for the vendor ecosystem or no exact product/application rows exist.
+A bare vendor/technology name match on Applications can miss relation-linked apps. For vendor/provider dependency questions, resolve Provider/ITComponent UUIDs, find ITComponents linked to Providers, then find Applications linked to those ITComponents. For a specific multi-token product, first prefer exact full-phrase Application and ITComponent/product matches; use broad Provider expansion only if the user asks for the vendor ecosystem or no exact product/application rows exist.
 
 For broad technology brands/classes, resolve concrete technology/product fact sheets, usually `ITComponent`, before relation traversal. Use only user-meaning-preserving spelling variants; reject broad token neighbours whose own display/description does not support the requested term.
 

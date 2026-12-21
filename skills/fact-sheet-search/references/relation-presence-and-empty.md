@@ -52,7 +52,7 @@ return { relationState: "intentionally empty", count: byId.size, results: [...by
 
 ## Mandatory fields and data-quality gaps
 
-For "missing mandatory fields", read mandatory fields, mandatory relations, mandatory subscription roles, and mandatory tag groups from the meta model. Evaluate the union of rows missing any required item; when scoped by geography, build the geography set first and then test mandatory gaps inside that set. Use only fields/relations confirmed by workspace context or filter options: do not invent nested shapes such as `location.country` or `subscriptions.edges.node.role` unless targeted schema/validation confirms them. If a mandatory check needs subscription roles, prefer confirmed subscription facets/roles or the documented subscription filter shape over ad-hoc subscription subfields. If `filterOptions` exposes `DataQuality` sentinels for missing lifecycle/responsible/accountable or quality seal, use those sentinels as fast prefilters/cross-checks, but do not use a broad sentinel when the user asked for one named role.
+For "missing mandatory fields", read mandatory fields, mandatory relations, mandatory subscription roles, and mandatory tag groups from the meta model. Before querying, write that list as the required-check inventory for the source type and run one check per item. Report `requiredChecks`, `completedChecks`, `unverifiedChecks`, and `perCheckCounts`; `complete` is true only when every required check ran to its last page. A check without a confirmed missing-facet shape goes to `unverifiedChecks` and the answer names it; never drop it silently. Evaluate the union of rows missing any required item; when scoped by geography, build the geography set first and then test mandatory gaps inside that set. Use only fields/relations confirmed by workspace context or filter options: do not invent nested shapes such as `location.country` or `subscriptions.edges.node.role` unless targeted schema/validation confirms them. If a mandatory check needs subscription roles, prefer confirmed subscription facets/roles or the documented subscription filter shape over ad-hoc subscription subfields. If `filterOptions` exposes `DataQuality` sentinels for missing lifecycle/responsible/accountable or quality seal, use those sentinels as fast prefilters/cross-checks, but do not use a broad sentinel when the user asked for one named role.
 
 For large workspaces, avoid one huge all-field/all-relation scan that selects dozens of mandatory fields across thousands of rows. Prefer server-side missing sentinels/facets for each required field or relation and union IDs in `mcp__leanix__execute_code` in chunks. For geography-scoped mandatory questions, resolve the geography Application set once, then run the mandatory gap-union once inside that scoped set. Keep the geography scope as an ID set and intersect every gap branch with it in code; do not first answer a global mandatory audit and then try to retrofit the country/region. If the full mandatory union still exceeds execution limits, return a compact partial with total source count, checked mandatory items, per-gap counts, sample rows, and an explicit `complete:false` limitation instead of retrying the same broad scan. Do not follow a completed scoped mandatory workflow with another broad all-Application audit unless the first call failed with a concrete tool error.
 
@@ -61,20 +61,53 @@ Compact large-workspace shape:
 ```js
 const sourceType = "Application";
 const scopedIds = null; // optional: geography/subscription scope IDs; leave null for all source rows
-const mandatoryRelations = ["confirmedRelationA", "confirmedRelationB"];
-const mandatoryFields = ["confirmedFieldA", "confirmedFieldB"];
+// Required-check inventory from the meta model: one entry per mandatory field, relation,
+// subscription role, and tag group. `gap` is the confirmed missing-facet filter text, or null.
+const requiredChecks = [
+  { key: "confirmedRelationA", gap: 'facetKey:"confirmedRelationA", operator:OR, keys:["__missing__"]' },
+  { key: "confirmedFieldA", gap: 'facetKey:"confirmedFieldA", operator:OR, keys:["__missing__"]' },
+  { key: "Responsible: confirmedRoleName", gap: 'facetKey:"Subscriptions", operator:OR, keys:["__missing__"], subscriptionFilter:{type:RESPONSIBLE, roleId:"confirmedRoleUuid"}' },
+  { key: "confirmedTagGroupName", gap: 'facetKey:"confirmedTagGroupUuid", operator:OR, keys:["__missing__"]' },
+  { key: "confirmedScalarWithoutFacet", gap: null },
+];
+const completedChecks = [];
+const unverifiedChecks = [];
+const perCheckCounts = {};
 const missingById = new Map();
-const mark = (row, gap) => {
-  const item = missingById.get(row.id) || { factSheetId: row.id, displayName: row.displayName, type: row.type, missing: [] };
-  item.missing.push(gap);
-  missingById.set(row.id, item);
-};
-for (const relation of mandatoryRelations) {
-  const q = `query($after:String){ allFactSheets(first:200, after:$after, filter:{responseOptions:{maxFacetDepth:5}
-    facetFilters:[{facetKey:"FactSheetTypes", operator:OR, keys:["${sourceType}"]},{facetKey:"${relation}", operator:OR, keys:["__missing__"]}]
-    ${scopedIds ? `ids:${JSON.stringify(scopedIds)}` : ""}}){totalCount pageInfo{hasNextPage endCursor} edges{node{id displayName type}}} }`;
-  for (const row of (await paginate(q, {})).items) mark(row, relation);
+for (const check of requiredChecks) {
+  if (!check.gap) {
+    unverifiedChecks.push(check.key);
+    continue;
+  }
+  const q = `query($after:String){
+    allFactSheets(first:200, after:$after, filter:{
+      responseOptions:{maxFacetDepth:5}
+      facetFilters:[{facetKey:"FactSheetTypes", operator:OR, keys:["${sourceType}"]},{${check.gap}}]
+      ${scopedIds ? `ids:${JSON.stringify(scopedIds)}` : ""}
+    }){
+      totalCount
+      pageInfo{hasNextPage endCursor}
+      edges{node{id displayName type}}
+    }
+  }`;
+  const page = await paginate(q, {});
+  perCheckCounts[check.key] = page.totalCount;
+  for (const row of page.items) {
+    const item = missingById.get(row.id) || { factSheetId: row.id, displayName: row.displayName, type: row.type, missing: [] };
+    item.missing.push(check.key);
+    missingById.set(row.id, item);
+  }
+  (page.complete ? completedChecks : unverifiedChecks).push(check.key);
 }
-// For scalar mandatory fields, first prefer confirmed missing facet keys/options. If no facet exists, page rows with only those scalar fields and stop with complete:false on timeout.
-return { complete: true, checked: { mandatoryRelations, mandatoryFields }, count: missingById.size, results: [...missingById.values()] };
+const rows = [...missingById.values()];
+return {
+  complete: unverifiedChecks.length === 0,
+  requiredChecks: requiredChecks.map((check) => check.key),
+  completedChecks,
+  unverifiedChecks,
+  perCheckCounts,
+  count: rows.length,
+  omittedCount: Math.max(0, rows.length - 200),
+  results: rows.slice(0, 200),
+};
 ```

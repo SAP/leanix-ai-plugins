@@ -2,11 +2,16 @@
 
 Load for grouped counts, thresholds, rankings, or target-side predicates over relation chains: providers used by more than N applications, capabilities supported by an application set, most critical provider, or apps linked to capabilities with a classification.
 
+**Context:** relation facet keys and their direction come from the step 0 `mcp__leanix__get_workspace_context` call (meta model); if it isn't loaded yet, request it in the same turn as this reference. Never write a relation facet key from naming conventions.
+
 **Execution:** use `mcp__leanix__execute_code`; resolve group/target IDs, confirm relation keys from context/filterOptions, fetch one/two hops, join/dedupe in code, aggregate by the requested grouping entity, and return only the requested answer type. Chunk relation-facet `keys` arrays when a resolved target set is large (≤100 IDs/call; see the `paginate()` contract). **Pagination shape:** when paginating a large source type, select only `id` plus the relation-edge fields needed for the join (relation connection with target `factSheet { id }` and any edge fields used for filtering); do not select `displayName` or `type` on every paginated row. Fetch display fields for the final answer rows only, using a targeted `filter.ids` query after joining/deduping. For large workspaces, prefer a two-phase approach: identify candidate groups/targets first, then refine with chunked joins rather than paginating every source and bridge edge in one pass.
 
 ## `paginate()` contract
 
-Every query passed to `paginate()` **must** select these three things on `allFactSheets`:
+Every query passed to `paginate()` **must**:
+
+1. Declare `$after: String` as a query variable and pass it to `allFactSheets(after: $after)`.
+2. Select these three things on `allFactSheets`:
 
 ```
 totalCount
@@ -14,10 +19,22 @@ pageInfo { hasNextPage endCursor }
 edges { node { id ... } }
 ```
 
-Omitting `totalCount` or `pageInfo { hasNextPage endCursor }` causes an immediate runtime error:
+`paginate()` supplies `after` itself: on the first call it is unset (so `$after: String` must stay nullable), on later calls it is the previous page's `endCursor`. Pass only your own query variables as the second argument (`{}` when there are none, e.g. `paginate(q, { keys })` otherwise); never set `after` yourself. Omitting `$after: String` / `after: $after` means the cursor is never threaded: the server returns the same first page again, and `paginate()` fails with `"paginate got the same endCursor twice"`. Omitting `totalCount` or `pageInfo { hasNextPage endCursor }` causes an immediate runtime error:
 `"paginate needs the query to select totalCount and pageInfo { hasNextPage endCursor }; add them and retry."`
 
-Return shape: `{ items, totalCount, pages, complete }` — `complete` is `true` when `items.length >= totalCount`.
+Minimal correct skeleton:
+```js
+const q = `query($after: String) {
+  allFactSheets(first: 100, after: $after, filter: { ... }) {
+    totalCount
+    pageInfo { hasNextPage endCursor }
+    edges { node { id } }
+  }
+}`;
+const { items } = await paginate(q, {});
+```
+
+Return shape: `{ items, totalCount, pages, complete }` — `complete` is `true` when `items.length >= totalCount`. `paginate()` returns an object, not an array — always destructure `{ items }` before iterating; calling `.map()` or `.filter()` directly on the return value throws `TypeError: paginate is not a function`.
 
 Optional third argument `{ maxPages: N }` caps the number of pages fetched (useful for probes or bounded traversals). Example: `await paginate(query, {}, { maxPages: 1 })` fetches only the first page.
 

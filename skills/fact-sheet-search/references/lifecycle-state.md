@@ -7,7 +7,7 @@ Load for lifecycle phase/status, lifecycle date windows, workflow/approval state
 ## Lifecycle
 
 Lifecycle filters need a `dateFilter`. If no date/range is specified, interpret lifecycle status as current and use `dateFilter:{type:TODAY}`. For wording such as current/currently/in the planning stage, use the current lifecycle facet/state or a confirmed current/asString value; do not list fact sheets that only have a historical or future lifecycle phase matching the word. Confirm phase keys from context/filterOptions; standard keys are `active`, `phaseOut`, and `endOfLife`. Put ISO date strings directly in `dateFilter`; do not declare guessed GraphQL date variables such as `Date`, `DateTime`, or `LocalDate`. Lifecycle phase object fields are workspace/API-shape dependent. For "starts within" windows, prefer the lifecycle facet `dateFilter:{type:RANGE_STARTS,...}`. 
-If you need phase object fields, set `include_schema=true` on the **initial** `mcp__leanix__get_workspace_context` call — do not make a separate schema-only round trip. Confirm lifecycle phase fields via SDL; do not assume fields such as `endDate` exist. After a `FieldUndefined` error for any lifecycle subfield, stop trying phase-object selections and use the lifecycle facet/`dateFilter` path instead.
+If you need phase object fields, confirm lifecycle phase fields via SDL; do not assume fields such as `endDate` exist. After a `FieldUndefined` error for any lifecycle subfield, stop trying phase-object selections and use the lifecycle facet/`dateFilter` path instead.
 
 | User phrasing | Filter |
 |---|---|
