@@ -2,7 +2,9 @@
 
 Load when relation predicates depend on `activeFrom` / `activeUntil`, including active/valid on a date, valid until a date, or support since a date.
 
-**Execution:** use `mcp__leanix__execute_code`; resolve target IDs, confirm relation keys from context and, when useful, confirm edge shape with targeted introspection, fetch one/two hops, evaluate edge dates in code, dedupe, and return only the requested answer type. Keep it as one orchestration with narrow target-first searches and paged/chunked source reads; do not follow a failed target type with several full source scans. **Pagination shape:** when paginating the source type (e.g. all ITComponents or all Applications), select only `id` plus the relation connection with `activeFrom`, `activeUntil`, and target `factSheet { id }` — do not include `displayName` or `type` in the paginate loop. After filtering matched IDs in code, fetch display fields for the matched subset via a `filter.ids` query.
+**Context:** relation facet keys and their direction come from the step 0 `mcp__leanix__get_workspace_context` call (meta model); if it isn't loaded yet, request it in the same turn as this reference. Never write a relation facet key from naming conventions.
+
+**Execution:** use `mcp__leanix__execute_code`; resolve target IDs, confirm relation keys from context, use the confirmed edge shape below without introspecting it, fetch one/two hops, evaluate edge dates in code, dedupe, and return only the requested answer type. Keep it as one orchestration with narrow target-first searches and paged/chunked source reads; do not follow a failed target type with several full source scans. **Pagination shape:** when paginating the source type (e.g. all ITComponents or all Applications), select only `id` plus the relation connection with `activeFrom`, `activeUntil`, and target `factSheet { id }` — do not include `displayName` or `type` in the paginate loop. After filtering matched IDs in code, fetch display fields for the matched subset via a `filter.ids` query.
 
 Named technical areas are usually taxonomy/TechnicalStack targets, not ITComponents. Include the answer type and likely named target type in the initial workspace context.
 
@@ -19,7 +21,7 @@ Unbounded edges count as active. "Since 2025 only" usually means `activeFrom >= 
 ## Workflow
 
 1. Resolve the named target fact sheet(s) using the target type confirmed by context/reference wording. If the wording names a business capability/process/function, search that target type first; if it names a technical area/taxonomy, search TechnicalStack/taxonomy first. Do not mix target families unless context or the user wording supports both.
-2. Paginate the answer type selecting the relation edge field, `activeFrom`, `activeUntil`, and `factSheet { id displayName type }`. Prefer the Pathfinder connection shape `relation { edges { node { activeFrom activeUntil factSheet { id displayName type } } } }`. Targeted `__type` introspection is fine when the edge/connection shape is uncertain or after a shape error; it should answer a specific GraphQL-shape question, not replace workspace meta-model semantics. If the first shape is wrong, repair the edge shape once; do not drop the date predicate or return all related rows.
+2. Paginate the answer type selecting the relation edge field, `activeFrom`, `activeUntil`, and `factSheet { id displayName type }`. Prefer the Pathfinder connection shape `relation { edges { node { activeFrom activeUntil factSheet { id displayName type } } } }`. This edge shape is confirmed: do not introspect the relation, connection, or edge types up front. Introspect one type only after a `FieldUndefined` error on it. If the first shape is wrong, repair the edge shape once; do not drop the date predicate or return all related rows.
 3. Filter edges by target ID and date predicate in JavaScript.
 4. Return deduped answer rows only; include target count and completeness.
 
@@ -64,7 +66,20 @@ const componentQ = `query($after:String){
   }){
     totalCount
     pageInfo{hasNextPage endCursor}
-    edges{node{id displayName type ... on ITComponent{${relation}{edges{node{activeFrom activeUntil factSheet{id displayName type}}}}}}}
+    edges{
+      node{
+        id displayName type
+        ... on ITComponent{
+          ${relation}{
+            edges{
+              node{
+                activeFrom activeUntil factSheet{id displayName type}
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }`;
 const components = (await paginate(componentQ, {})).items;
@@ -109,7 +124,20 @@ const appQ = `query($after:String){
   }){
     totalCount
     pageInfo{hasNextPage endCursor}
-    edges{node{id displayName type ... on Application{${relation}{edges{node{activeFrom activeUntil factSheet{id displayName type}}}}}}}
+    edges{
+      node{
+        id displayName type
+        ... on Application{
+          ${relation}{
+            edges{
+              node{
+                activeFrom activeUntil factSheet{id displayName type}
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }`;
 const apps = (await paginate(appQ, {})).items;

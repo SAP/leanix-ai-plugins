@@ -2,6 +2,8 @@
 
 Load for place questions: used in a country/region, at headquarters, not at a place, common/shared software across places, country-scoped mandatory fields, or organization/business-unit/team/domain scope.
 
+**Context:** relation facet keys and their direction come from the step 0 `mcp__leanix__get_workspace_context` call (meta model); if it isn't loaded yet, request it in the same turn as this reference. Never write a relation facet key from naming conventions.
+
 **Execution:** use one self-contained `mcp__leanix__execute_code` orchestration for region/country set building, exclusion, union, intersection, organization hierarchy, or aggregate questions. One orchestration may make multiple narrow paged/chunked `mcp__leanix__filter_inventory` calls. Put branch discovery, pagination/chunking, set operations, and final `results` in the same snippet; a series of small snippets tends to retry partial branches and waste tokens. Direct `mcp__leanix__filter_inventory` is only enough for one confirmed place tag/relation when the question is explicitly that narrow. If the question also names a concept/category/acronym/product (for example "which <category> in <place>"), use the Place plus concept workflow below instead of returning a generic regional application list or a single region-tag branch. Do not run several separate `mcp__leanix__execute_code` attempts for the same place question; one snippet should inspect available branches, execute viable branches, and return branch counts/limitations. Do not translate this into one giant GraphQL query that selects every possible place relation/tag path at once.
 
 Confirm the answer type, organization-like type(s), geography tags, location facets, and usage/ownership relation keys from workspace context. Prefer **Application** answers for "software/solutions/systems used in <place>" unless the user explicitly asks for IT components/technologies.
@@ -174,7 +176,11 @@ const conceptQ = `query($after:String, $q:String!){
   }){
     totalCount
     pageInfo{hasNextPage endCursor}
-    edges{node{id displayName type ... on Application{alias description}}}
+    edges{
+      node{
+        id displayName type ... on Application{alias description}
+      }
+    }
   }
 }`;
 const conceptRows = new Map();
@@ -193,7 +199,20 @@ const verifyQ = `query($after:String){
   }){
     totalCount
     pageInfo{hasNextPage endCursor}
-    edges{node{id displayName type ... on Application{${appToPlaceRelation}{edges{node{factSheet{id displayName type}}}}}}}
+    edges{
+      node{
+        id displayName type
+        ... on Application{
+          ${appToPlaceRelation}{
+            edges{
+              node{
+                factSheet{id displayName type}
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }`;
 const verified = [];
