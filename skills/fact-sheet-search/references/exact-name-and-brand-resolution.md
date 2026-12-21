@@ -2,7 +2,7 @@
 
 Load when the query names a specific multi-token product, a bare brand across types, asks what is dependent on / runs on a vendor or technology, or requires resolving a name to UUIDs before relation traversal.
 
-**Name only vs. relation question:** a bare product, technology, vendor, or brand name with no relation wording ("use", "run on", "depend on", "linked to", "provided by") is a lookup: return the fact sheets that carry that name across the name-bearing types, and do not add related fact sheets. Traverse relations only when the user asks what uses, runs on, depends on, or is provided by the named thing.
+**Name only vs. relation question:** a bare product, technology, vendor, or brand name with no relation wording ("use", "run on", "depend on", "linked to", "provided by") is a lookup: return every fact sheet whose name contains that name as a whole phrase across the name-bearing types (not only the exact-name match), and do not add relation-linked fact sheets. Traverse relations only when the user asks what uses, runs on, depends on, or is provided by the named thing.
 
 **Context:** relation facet keys and their direction come from the step 0 `mcp__leanix__get_workspace_context` call (meta model); if it isn't loaded yet, request it in the same turn as this reference. Never write a relation facet key from naming conventions.
 

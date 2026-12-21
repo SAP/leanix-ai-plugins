@@ -19,7 +19,7 @@ pageInfo { hasNextPage endCursor }
 edges { node { id ... } }
 ```
 
-Omitting `$after: String` / `after: $after` means the cursor is never threaded and every page returns the same first page. Omitting `totalCount` or `pageInfo { hasNextPage endCursor }` causes an immediate runtime error:
+`paginate()` supplies `after` itself: on the first call it is unset (so `$after: String` must stay nullable), on later calls it is the previous page's `endCursor`. Pass only your own query variables as the second argument (`{}` when there are none, e.g. `paginate(q, { keys })` otherwise); never set `after` yourself. Omitting `$after: String` / `after: $after` means the cursor is never threaded: the server returns the same first page again, and `paginate()` fails with `"paginate got the same endCursor twice"`. Omitting `totalCount` or `pageInfo { hasNextPage endCursor }` causes an immediate runtime error:
 `"paginate needs the query to select totalCount and pageInfo { hasNextPage endCursor }; add them and retry."`
 
 Minimal correct skeleton:
