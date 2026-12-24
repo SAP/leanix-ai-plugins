@@ -136,6 +136,9 @@ define exactly where those turn ends are; do not replace those plain-text questi
 **Confirmation before every write.** Any state change (create, update, enable, disable, delete)
 requires explicit user confirmation. Ask using `AskUserQuestion` before calling the write tool
 — except for Update, which confirms in plain text (see Update, Step 4).
+Each confirmation covers only the one write it describes. Confirming creation never covers
+activating, updating, or deleting, even in the same turn. Never delete a calculation on your own,
+including one you just created.
 Creation always uses `status='inactive'` — activation is a separate step that also requires
 confirmation.
 
@@ -299,6 +302,9 @@ names, or enum values exist:
    fields, relations, and enum values for that type.
 2. If the calculation targets a relation, also include the relation's fact sheet types to get relation
    fields.
+3. In the same set of tool calls, also call `Read references/` for `code-generation.md` and
+   `examples.md` — load them here so Steps 4–6 contain no reference-loading tool calls and their
+   output renders as visible assistant text.
 
 Store the result for use in Steps 3, 5, and 6 — do not re-query.
 
@@ -334,7 +340,13 @@ From the Meta Model result, identify the best existing field to target:
 
 ### Step 4 — Propose (explainable plan)
 
-Present ONE proposal in business language before any code or creation. The proposal must cover:
+**Do not present the proposal as a standalone response.** After Step 3 target field confirmation,
+proceed immediately to Steps 5 and 6 — run all tool calls first, then present the proposal,
+generated code, and test results together in a single response after all tests complete (see
+Step 6). This is required so the proposal renders as visible assistant output rather than
+inside the working section.
+
+Compose the proposal covering:
 
 - **What it computes** — plain-language logic (no code)
 - **Source fields and relations** — where data comes from
@@ -353,9 +365,9 @@ confirmation, ask ONE focused clarifying question and proceed after it is resolv
 
 ### Step 5 — Generate code
 
-Load `code-generation.md` (`Read references/code-generation.md`) and `examples.md` (`Read references/examples.md`) before generating
-code — they contain the output shape rules, anti-patterns, field access patterns, return value
-rules, safety rules, and 20 ready-to-use examples.
+Using `code-generation.md` and `examples.md` already loaded in Step 2 (output shape rules,
+anti-patterns, field access patterns, return value rules, safety rules, and 20 ready-to-use
+examples), generate the JavaScript code.
 
 **The code is always shown to the user** — in the message that ends the turn after the test
 runs, directly above the test result table (see Step 6). The user can refine in natural
@@ -366,18 +378,29 @@ again with its new results; no partial Calculations are ever created.
 > rejects any code that does not match `export\s+function\s+main\s*\(` — this includes
 > `function main()` without `export`, async variants, and bare-body code. No exceptions.
 
+The user can refine in natural language — each revision reruns the test suite and replaces the
+pending proposal entirely; no partial Calculations are ever created.
+
 ### Step 6 — Test run
 
 Find representative fact sheets using `mcp__leanix__filter_inventory` (search for 3 fact sheets of the
 target type that are likely to have relevant data populated; use fewer only if the workspace
-has fewer than 3 of that type). Call `mcp__leanix__test_run_calculation` on each.
+has fewer than 3 of that type). Call `mcp__leanix__test_run_calculation` on each. **Do not output
+any text during these tool calls.**
 
-**Always emit the result table as your own response text** — do not rely on the tool output
-being visible. After every `mcp__leanix__test_run_calculation` call (whether during creation,
-activation preflight, error resolution, or update), write this table in your reply:
+After ALL test tool calls complete, and if all of them succeeded, end the turn with the review
+message described in [Step 7](#step-7--create-inactive). That message opens with:
+
+1. **What this calculation will do** — the full proposal from Step 4 (bullet points)
+2. **Generated code** — the code in a fenced block
+3. **Test results** — the table:
 
 | Fact Sheet | Input (relevant fields) | Output | Status |
 |---|---|---|---|
+
+**Always emit the result table as your own response text** — do not rely on the tool output
+being visible. After every `mcp__leanix__test_run_calculation` call (whether during creation,
+activation preflight, error resolution, or update), write this table in your reply.
 
 If multiple fact sheets were tested, include all results in the same table. After the table,
 append exactly one informational sentence (do not pause or wait for a response):
@@ -390,18 +413,18 @@ Do NOT present a successful test run as proof of business correctness: "The calc
 successfully — verify the output values match your intent before activating."
 
 After showing the test result table, do not offer to test additional fact sheets. If all
-selected test runs succeeded, proceed directly to Step 7, resolve the owner as described
-there, and then call `AskUserQuestion` for creation. If any test failed, follow the
-failure flow above instead. Do not narrate a separate confirmation question.
+selected test runs succeeded, the owner question from Step 7 ends this turn. If any test failed,
+follow the failure flow above instead.
 
 ### Step 7 — Create (inactive)
 
 **The review turn.** After the test runs, end the turn with a single message containing, in
 this order:
 
-1. the code in a fenced `javascript` block
-2. the test result table from Step 6 (and the note after it)
-3. the owner question in plain text, using call-to-action formatting:
+1. the proposal from Step 4 (bullet points)
+2. the code in a fenced `javascript` block
+3. the test result table from Step 6 (and the note after it)
+4. the owner question in plain text, using call-to-action formatting:
    **"Which email address should be the calculation owner? The owner is notified when it fails."**
 
 Do not ask the owner question with `AskUserQuestion` — this message is how the user sees the
@@ -535,7 +558,12 @@ pass `owner_id=null`.
 
 Find 3 representative fact sheets using `mcp__leanix__filter_inventory` for the target fact sheet
 type (fewer only if the workspace has fewer than 3). Call `mcp__leanix__test_run_calculation` on
-each using the **proposed updated code**, not the stored code.
+each using the **proposed updated code**, not the stored code. In the same set of tool calls,
+also call `mcp__leanix__get_calculation` to confirm the calculation still exists. The owner display
+name is resolved in Step 4.
+
+Do all of the above tool calls before emitting any text. If `mcp__leanix__get_calculation` shows the
+calculation no longer exists, inform the user and stop.
 
 **Always emit the result table as your own response text** — do not rely on the tool output
 being visible. After every `mcp__leanix__test_run_calculation` call, write the result table in your
@@ -546,8 +574,9 @@ proceed to Step 4 while any test is failing.
 
 ### Step 4 — Approve and apply
 
-Call `mcp__leanix__get_calculation` immediately before asking for confirmation to verify the
-calculation still exists. If it no longer exists, inform the user and stop.
+After a code change, Step 3 already confirmed the calculation exists. For a metadata-only change,
+call `mcp__leanix__get_calculation` first to verify it still exists. If it no longer exists,
+inform the user and stop.
 
 Resolve the owner display name:
 - If the owner is being **cleared**, show `No owner`.
@@ -868,8 +897,8 @@ Load these files via `Read references/` at the points indicated.
 
 | File | Load when |
 |---|---|
-| `code-generation.md` | Step 5 (Generate code), Config Error fix, Runtime Error fix |
-| `examples.md` | Step 5 (Generate code) — use the closest matching example as a starting point and adapt field/relation names to the workspace |
+| `code-generation.md` | Step 2 (Ground in Meta Model) for the Create flow — loaded alongside the workspace context call so Steps 4–6 output is visible; Config Error fix step 3; Runtime Error fix step 4 |
+| `examples.md` | Step 2 (Ground in Meta Model) for the Create flow — use the closest matching example as a starting point and adapt field/relation names to the workspace |
 
 ---
 
