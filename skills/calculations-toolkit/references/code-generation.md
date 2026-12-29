@@ -42,6 +42,15 @@ export function main() {
 | Reading the target field as source | Circular dependency — API will reject |
 | `console.log(...)` | Output not visible at runtime; remove before creation |
 | `function main()` missing `export` | API requires the exported form — see HARD RULE above |
+| `data.updatedAt` / `data.rev` / `data.completion` | Forbidden — these change with fact sheet edits and would trigger excessive runs; the API rejects the code. For completeness, check fields explicitly instead (see below) |
+| Dynamic access: `data[key]`, `data['field' + 'Name']`, `const d = data; d.field`, `Object.keys(data)`, `rel.factSheet[key]` | Not supported — source fields are detected from static `data.fieldName` references only. Dynamic access silently reads empty data: the test run reports success but the result is `null`/empty |
+
+### Unsupported requests
+
+When a request can only be met with a pattern above, explain the limitation instead of generating the code:
+
+- **Logic over many fields** (e.g. a completeness score): reference each field explicitly — `[data.fieldA, data.fieldB, data.fieldC]` — never loop over key names, and never read the built-in `data.completion`.
+- **"Days since last update" / "any change" on a fact sheet**: not supported, because `updatedAt` is forbidden. Suggest basing the logic on a specific field the user cares about instead.
 
 ---
 
@@ -51,7 +60,7 @@ export function main() {
 |---|---|
 | Simple field (fact-sheet calc) | `data.fieldKey` |
 | Built-in name/description | `data.name`, `data.description` |
-| Created/updated timestamps | `data.createdAt`, `data.updatedAt` (ISO string) |
+| Created timestamp | `data.createdAt` (ISO string)|
 | Lifecycle phase | `data.lifecycle?.currentPhase` — values: `"plan"`, `"phaseIn"`, `"active"`, `"phaseOut"`, `"endOfLife"` |
 | Lifecycle date for a phase | `data.lifecycle?.active` — ISO date string or `undefined` |
 | Upcoming phase | `data.lifecycle?.upcomingPhase` — next phase name or `null` |

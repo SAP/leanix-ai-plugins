@@ -92,8 +92,8 @@ Before any LeanIX tool call: if only `mcp__leanix__authenticate` and `mcp__leani
 ---
 
 Manages the full lifecycle of LeanIX Calculations: create, test, activate, deactivate, delete,
-explain, and troubleshoot. Uses the `LEANIX_CALCULATIONS` toolset and `mcp__leanix__filter_inventory` for
-finding representative fact sheets during test runs.
+explain, and troubleshoot. Uses `mcp__leanix__filter_inventory` to find representative fact sheets for
+test runs.
 
 ## When to Use
 
